@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>斜面上の摩擦力シミュレーション</title>
+
+<style>
+  body {
+    margin: 0;
+    padding: 20px;
+    background: #f2f6fa;
+    color: #253344;
+    font-family: "Yu Gothic", "Meiryo", sans-serif;
+  }
+
+  .container {
+    max-width: 1000px;
+    margin: auto;
+  }
+
+  h1 {
+    font-size: 1.7rem;
+    margin-bottom: 4px;
+  }
+
+  .panel {
+    background: white;
+    border-radius: 12px;
+    padding: 18px;
+    margin: 16px 0;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  }
+
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+  }
+
+  label {
+    display: block;
+    font-weight: bold;
+    margin-bottom: 6px;
+  }
+
+  select, input[type="range"] {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  select {
+    padding: 7px;
+    font-size: 1rem;
+  }
+
+  .value {
+    color: #1263a1;
+    font-weight: bold;
+  }
+
+  button {
+    border: none;
+    border-radius: 6px;
+    padding: 10px 20px;
+    margin: 12px 8px 0 0;
+    font-size: 1rem;
+    cursor: pointer;
+  }
+
+  #startButton {
+    background: #176cb0;
+    color: white;
+  }
+
+  #resetButton {
+    background: #e5ebf0;
+    color: #253344;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 310px;
+    background: #fbfdff;
+    border: 1px solid #d8e2eb;
+    border-radius: 8px;
+  }
+
+  .readouts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 10px;
+    margin: 16px 0;
+  }
+
+  .readouts span {
+    font-weight: bold;
+  }
+
+  .status {
+    padding: 12px;
+    background: #eef6fd;
+    border-radius: 6px;
+    line-height: 1.6;
+  }
+
+  .note {
+    color: #526579;
+    font-size: 0.9rem;
+    line-height: 1.6;
+  }
+
+  .legend {
+    line-height: 1.8;
+  }
+
+  .gravity { color: #6b42a0; }
+  .component { color: #176cb0; }
+  .friction { color: #d44242; }
+  .normal { color: #298656; }
+</style>
+</head>
+
+<body>
+<div class="container">
+  <h1>斜面上の摩擦力シミュレーション</h1>
+  <p class="note">
+    物体を手で押さず、重力によって滑るかどうかを調べます。
+    摩擦係数は教材用に設定した例です。
+  </p>
+
+  <div class="panel">
+    <div class="controls">
+      <div>
+        <label for="material">斜面と物体の組み合わせ</label>
+        <select id="material">
+          <option value="wood">木と木</option>
+          <option value="rubber">ゴムと床</option>
+          <option value="ice">氷と氷</option>
+        </select>
+        <p id="coefficients" class="note"></p>
+      </div>
+
+      <div>
+        <label for="mass">
+          物体の質量：<span id="massValue" class="value"></span>
+        </label>
+        <input id="mass" type="range"
+               min="1" max="10" step="0.5" value="5">
+      </div>
+
+      <div>
+        <label for="angle">
+          斜面の角度：<span id="angleValue" class="value"></span>
+        </label>
+        <input id="angle" type="range"
+               min="0" max="45" step="1" value="20">
+      </div>
+    </div>
+
+    <button id="startButton">スタート</button>
+    <button id="resetButton">リセット</button>
+
+    <p class="note">
+      スタート後も角度や素材を変更できます。
+      リセットすると位置・速度・時間が初期化されます。
+      設定した素材・質量・角度はそのまま残ります。
+    </p>
+  </div>
+
+  <div class="panel">
+    <canvas id="scene"></canvas>
+
+    <p class="legend">
+      <span class="gravity">紫：重力</span> ／
+      <span class="component">青：斜面方向の重力成分</span> ／
+      <span class="friction">赤：摩擦力</span> ／
+      <span class="normal">緑：垂直抗力</span>
+    </p>
+
+    <div class="readouts">
+      <div>経過時間：<span id="timeReadout"></span></div>
+      <div>斜面に沿った移動距離：<span id="distanceReadout"></span></div>
+      <div>斜面に沿った速さ：<span id="speedReadout"></span></div>
+      <div>斜面方向の重力成分：<span id="parallelReadout"></span></div>
+      <div>垂直抗力：<span id="normalReadout"></span></div>
+      <div>最大静止摩擦力：<span id="maxStaticReadout"></span></div>
+      <div>摩擦力の大きさ：<span id="frictionReadout"></span></div>
+    </div>
+
+    <div id="status" class="status"></div>
+
+    <p class="note">
+      物体が画面内に見えるよう、移動に合わせて斜面の目盛りが動きます。
+      計算上、斜面の長さに限りはありません。
+    </p>
+  </div>
+
+  <div class="panel">
+    <h2>考えてみよう</h2>
+    <ol>
+      <li>角度を何度にすると、物体は滑り出すでしょうか？</li>
+      <li>一度滑り出した後、角度を少し小さくすると止まるでしょうか？</li>
+      <li>質量を変えると、滑り出す角度は変わるでしょうか？</li>
+    </ol>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+// 摩擦係数は教材用の例。
+const materials = {
+  wood:   { static: 0.50, kinetic: 0.30 },
+  rubber: { static: 0.80, kinetic: 0.60 },
+  ice:    { static: 0.10, kinetic: 0.05 }
+};
+
+const g = 9.8;
+
+const materialInput = document.getElementById("material");
+const massInput = document.getElementById("mass");
+const angleInput = document.getElementById("angle");
+
+const startButton = document.getElementById("startButton");
+const resetButton = document.getElementById("resetButton");
+const scene = document.getElementById("scene");
+
+let running = false;
+let time = 0;
+let distance = 0;
+let speed = 0;
+let lastFrame = null;
+
+function parameters() {
+  const mass = Number(massInput.value);
+  const angleDegrees = Number(angleInput.value);
+  const angle = angleDegrees * Math.PI / 180;
+  const material = materials[materialInput.value];
+
+  const weight = mass * g;
+  const parallel = weight * Math.sin(angle);
+  const normal = weight * Math.cos(angle);
+  const maxStatic = material.static * normal;
+  const kineticFriction = material.kinetic * normal;
+
+  return {
+    mass,
+    angleDegrees,
+    angle,
+    material,
+    weight,
+    parallel,
+    normal,
+    maxStatic,
+    kineticFriction
+  };
+}
+
+// このモデルでは物体は静止、または斜面下向きに運動する。
+function currentFriction(p) {
+  if (speed > 0) {
+    return p.kineticFriction;
+  }
+
+  if (p.parallel <= p.maxStatic) {
+    return p.parallel;
+  }
+
+  // 静止を維持できず、動き出す状態。
+  return p.kineticFriction;
+}
+
+function updatePhysics(dt) {
+  const p = parameters();
+
+  // 静止摩擦力で支えられる場合は、その場にとどまる。
+  if (speed === 0 && p.parallel <= p.maxStatic) {
+    time += dt;
+    return;
+  }
+
+  const acceleration =
+    (p.parallel - p.kineticFriction) / p.mass;
+
+  // 時間刻みの途中で止まる場合、停止位置までを計算する。
+  if (speed > 0 &&
+      acceleration < 0 &&
+      speed + acceleration * dt <= 0) {
+
+    const stopTime = -speed / acceleration;
+
+    distance += speed * stopTime +
+      0.5 * acceleration * stopTime * stopTime;
+
+    speed = 0;
+  } else {
+    distance += speed * dt +
+      0.5 * acceleration * dt * dt;
+
+    speed = Math.max(0, speed + acceleration * dt);
+  }
+
+  time += dt;
+}
+
+function updateLabels() {
+  const p = parameters();
+  const friction = currentFriction(p);
+
+  document.getElementById("massValue").textContent =
+    p.mass.toFixed(1) + " kg";
+
+  document.getElementById("angleValue").textContent =
+    p.angleDegrees + "°";
+
+  document.getElementById("coefficients").textContent =
+    "静止摩擦係数 μs = " + p.material.static.toFixed(2) +
+    " ／ 動摩擦係数 μk = " + p.material.kinetic.toFixed(2);
+
+  document.getElementById("timeReadout").textContent =
+    time.toFixed(1) + " s";
+
+  document.getElementById("distanceReadout").textContent =
+    distance.toFixed(2) + " m";
+
+  document.getElementById("speedReadout").textContent =
+    speed.toFixed(2) + " m/s";
+
+  document.getElementById("parallelReadout").textContent =
+    p.parallel.toFixed(1) + " N";
+
+  document.getElementById("normalReadout").textContent =
+    p.normal.toFixed(1) + " N";
+
+  document.getElementById("maxStaticReadout").textContent =
+    p.maxStatic.toFixed(1) + " N";
+
+  document.getElementById("frictionReadout").textContent =
+    friction.toFixed(1) + " N";
+
+  const status = document.getElementById("status");
+
+  if (speed > 0) {
+    status.textContent =
+      "滑っている：斜面上向きに動摩擦力がはたらいています。";
+  } else if (p.parallel > p.maxStatic) {
+    status.textContent = running
+      ? "静止を維持できないため、滑り出します。"
+      : "静止を維持できません。スタートすると滑り出します。";
+  } else {
+    status.textContent =
+      "静止している：静止摩擦力と斜面方向の重力成分が釣り合っています。";
+  }
+}
+
+function setupCanvas() {
+  const rect = scene.getBoundingClientRect();
+  const ratio = window.devicePixelRatio || 1;
+  const width = Math.round(rect.width);
+  const height = Math.round(rect.height);
+
+  const pixelWidth = Math.round(width * ratio);
+  const pixelHeight = Math.round(height * ratio);
+
+  if (scene.width !== pixelWidth || scene.height !== pixelHeight) {
+    scene.width = pixelWidth;
+    scene.height = pixelHeight;
+  }
+
+  const ctx = scene.getContext("2d");
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+
+  return { ctx, width, height };
+}
+
+function drawArrow(ctx, x1, y1, x2, y2, color) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const length = Math.hypot(dx, dy);
+
+  if (length < 2) return;
+
+  const ux = dx / length;
+  const uy = dy / length;
+  const head = 9;
+
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 3;
+
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(
+    x2 - head * ux - 5 * uy,
+    y2 - head * uy + 5 * ux
+  );
+  ctx.lineTo(
+    x2 - head * ux + 5 * uy,
+    y2 - head * uy - 5 * ux
+  );
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawScene() {
+  const { ctx, width, height } = setupCanvas();
+  const p = parameters();
+  const friction = currentFriction(p);
+
+  // 斜面方向をローカル座標の右向きにする。
+  ctx.save();
+  ctx.translate(width / 2, height * 0.62);
+  ctx.rotate(p.angle);
+
+  // 斜面。画面外まで十分に延ばす。
+  const extent = Math.hypot(width, height) * 2;
+
+  ctx.fillStyle = "#e9eff4";
+  ctx.fillRect(-extent, 0, extent * 2, extent);
+
+  ctx.strokeStyle = "#70889d";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-extent, 0);
+  ctx.lineTo(extent, 0);
+  ctx.stroke();
+
+  // 物体の移動に応じて目盛りをスクロールする。
+  const pixelsPerMeter = 45;
+  const firstMark = Math.floor(distance - extent / pixelsPerMeter);
+  const lastMark = Math.ceil(distance + extent / pixelsPerMeter);
+
+  ctx.fillStyle = "#526579";
+  ctx.strokeStyle = "#70889d";
+  ctx.lineWidth = 1;
+  ctx.font = "12px sans-serif";
+  ctx.textAlign = "center";
+
+  for (let i = firstMark; i <= lastMark; i++) {
+    if (i < 0) continue;
+
+    const x = (i - distance) * pixelsPerMeter;
+
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, 8);
+    ctx.stroke();
+
+    ctx.fillText(i + " m", x, 23);
+  }
+
+  // 物体
+  const blockWidth = 76;
+  const blockHeight = 55;
+
+  ctx.fillStyle = "#d5a765";
+  ctx.fillRect(-blockWidth / 2, -blockHeight,
+               blockWidth, blockHeight);
+
+  ctx.strokeStyle = "#8a6230";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(-blockWidth / 2, -blockHeight,
+                 blockWidth, blockHeight);
+
+  ctx.fillStyle = "#253344";
+  ctx.font = "bold 14px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(p.mass.toFixed(1) + " kg", 0, -22);
+
+  // 矢印は同じ縮尺。質量を変えても見やすいよう、
+  // 重力の大きさが約75ピクセルになる縮尺を使う。
+  const scale = 75 / p.weight;
+
+  // 重力：斜面座標では右下向き。
+  drawArrow(
+    ctx, 0, -27,
+    p.parallel * scale,
+    -27 + p.normal * scale,
+    "#6b42a0"
+  );
+
+  // 垂直抗力：斜面に垂直で外向き。
+  drawArrow(
+    ctx, 0, -27,
+    0, -27 - p.normal * scale,
+    "#298656"
+  );
+
+  // 斜面方向の重力成分。
+  drawArrow(
+    ctx, 0, -blockHeight - 14,
+    p.parallel * scale, -blockHeight - 14,
+    "#176cb0"
+  );
+
+  // 摩擦力：斜面上向き。
+  drawArrow(
+    ctx, 0, -blockHeight - 32,
+    -friction * scale, -blockHeight - 32,
+    "#d44242"
+  );
+
+  ctx.restore();
+}
+
+function render() {
+  updateLabels();
+  drawScene();
+}
+
+function frame(timestamp) {
+  if (lastFrame === null) {
+    lastFrame = timestamp;
+  }
+
+  // タブ切り替えなどによる大きな時間飛びを抑える。
+  const dt = Math.min((timestamp - lastFrame) / 1000, 0.05);
+  lastFrame = timestamp;
+
+  if (running) {
+    updatePhysics(dt);
+  }
+
+  render();
+  requestAnimationFrame(frame);
+}
+
+startButton.addEventListener("click", () => {
+  running = !running;
+  startButton.textContent = running ? "一時停止" : "スタート";
+  lastFrame = null;
+});
+
+resetButton.addEventListener("click", () => {
+  running = false;
+  time = 0;
+  distance = 0;
+  speed = 0;
+  lastFrame = null;
+
+  startButton.textContent = "スタート";
+  render();
+});
+
+[materialInput, massInput, angleInput].forEach(input => {
+  input.addEventListener("input", render);
+});
+
+render();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
