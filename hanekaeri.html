@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>跳ね返り係数のシミュレーション</title>
+
+<style>
+  body {
+    margin: 0;
+    padding: 20px;
+    background: #f2f6fa;
+    color: #253344;
+    font-family: "Yu Gothic", "Meiryo", sans-serif;
+  }
+
+  .container {
+    max-width: 1000px;
+    margin: auto;
+  }
+
+  h1 {
+    margin-bottom: 4px;
+    font-size: 1.7rem;
+  }
+
+  h2 {
+    margin-top: 0;
+    font-size: 1.2rem;
+  }
+
+  .panel {
+    background: white;
+    border-radius: 12px;
+    padding: 18px;
+    margin: 16px 0;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  }
+
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 18px;
+  }
+
+  .control {
+    padding: 8px;
+  }
+
+  label {
+    display: block;
+    font-weight: bold;
+    margin-bottom: 8px;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .value {
+    color: #1263a1;
+    font-weight: bold;
+  }
+
+  button {
+    border: none;
+    border-radius: 6px;
+    padding: 10px 20px;
+    margin: 12px 8px 0 0;
+    font-size: 1rem;
+    cursor: pointer;
+  }
+
+  button:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  #startButton {
+    background: #176cb0;
+    color: white;
+  }
+
+  #resetButton {
+    background: #e5ebf0;
+    color: #253344;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    background: #fbfdff;
+    border: 1px solid #d8e2eb;
+    border-radius: 8px;
+  }
+
+  #scene {
+    height: 360px;
+  }
+
+  #graph {
+    height: 250px;
+  }
+
+  .readouts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    margin: 16px 0;
+    line-height: 1.6;
+  }
+
+  .readouts span {
+    font-weight: bold;
+    color: #1263a1;
+  }
+
+  .status {
+    padding: 12px;
+    background: #eef6fd;
+    border-radius: 6px;
+    line-height: 1.7;
+  }
+
+  .note {
+    color: #526579;
+    font-size: 0.9rem;
+    line-height: 1.7;
+  }
+
+  li {
+    margin-bottom: 8px;
+    line-height: 1.7;
+  }
+
+  code {
+    background: #eef2f6;
+    padding: 2px 5px;
+    border-radius: 4px;
+  }
+</style>
+</head>
+
+<body>
+<div class="container">
+
+  <h1>跳ね返り係数のシミュレーション</h1>
+
+  <p class="note">
+    球を静かに落とし、床で跳ね返る様子を観察します。
+    空気抵抗は無視し、床は動かないものとします。
+  </p>
+
+  <div class="panel">
+    <h2>条件を設定</h2>
+
+    <div class="controls">
+      <div class="control">
+        <label for="restitution">
+          跳ね返り係数 e：
+          <span id="restitutionValue" class="value"></span>
+        </label>
+        <input id="restitution" type="range"
+               min="0" max="1" step="0.05" value="0.8">
+      </div>
+
+      <div class="control">
+        <label for="initialHeight">
+          落とす高さ：
+          <span id="heightValue" class="value"></span>
+        </label>
+        <input id="initialHeight" type="range"
+               min="0.5" max="5" step="0.5" value="3">
+      </div>
+
+      <div class="control">
+        <label for="gravity">
+          重力加速度：
+          <span id="gravityValue" class="value"></span>
+        </label>
+        <input id="gravity" type="range"
+               min="1" max="20" step="0.1" value="9.8">
+      </div>
+    </div>
+
+    <button id="startButton">スタート</button>
+    <button id="resetButton">リセット</button>
+
+    <p class="note">
+      設定を変更すると、その条件で最初からやり直します。
+      リセットしても設定した値は変わりません。
+    </p>
+  </div>
+
+  <div class="panel">
+    <h2>球の運動</h2>
+
+    <canvas id="scene"></canvas>
+
+    <div class="readouts">
+      <div>経過時間：<span id="timeReadout"></span></div>
+      <div>球の高さ：<span id="positionReadout"></span></div>
+      <div>球の速度：<span id="velocityReadout"></span></div>
+      <div>床に衝突した回数：<span id="countReadout"></span></div>
+      <div>直前の衝突前の速さ：<span id="beforeReadout"></span></div>
+      <div>直前の跳ね返り直後の速さ：<span id="afterReadout"></span></div>
+    </div>
+
+    <div id="status" class="status"></div>
+
+    <p class="note">
+      高さは、床から球の一番下までの距離です。
+      速度は上向きを正、下向きを負として表示します。
+    </p>
+  </div>
+
+  <div class="panel">
+    <h2>高さの時間変化</h2>
+
+    <canvas id="graph"></canvas>
+
+    <p class="note">
+      横軸は時間、縦軸は球の高さです。直近15秒間を表示します。
+      グラフが床の高さに達するところで球が衝突しています。
+    </p>
+  </div>
+
+  <div class="panel">
+    <h2>考えてみよう</h2>
+    <ol>
+      <li>
+        e = 1.00、0.80、0.50、0.00 では、
+        跳ね返り方にどんな違いがあるでしょうか？
+      </li>
+      <li>
+        衝突前の速さと跳ね返り直後の速さの比は、
+        跳ね返り係数とどのような関係でしょうか？
+      </li>
+      <li>
+        e = 0.50 のとき、最初に落とした高さと
+        １回目に跳ね返った後の最高点の高さを比べてみましょう。
+      </li>
+    </ol>
+
+    <p class="note">
+      観察しやすくするため、計算上の跳ね返り直後の速さが
+      0.02 m/s 未満になると、球は床に静止したものとして終了します。
+    </p>
+  </div>
+
+</div>
+
+<script>
+"use strict";
+
+const restitutionInput = document.getElementById("restitution");
+const heightInput = document.getElementById("initialHeight");
+const gravityInput = document.getElementById("gravity");
+
+const startButton = document.getElementById("startButton");
+const resetButton = document.getElementById("resetButton");
+
+const scene = document.getElementById("scene");
+const graph = document.getElementById("graph");
+
+// この速さ未満の小さな跳ね返りは、静止として扱う。
+const stopSpeed = 0.02;
+
+let running = false;
+let settled = false;
+let time = 0;
+let height = 0;
+let velocity = 0;
+let collisionCount = 0;
+let lastBeforeSpeed = null;
+let lastAfterSpeed = null;
+let history = [];
+let lastFrame = null;
+
+function parameters() {
+  return {
+    e: Number(restitutionInput.value),
+    initialHeight: Number(heightInput.value),
+    g: Number(gravityInput.value)
+  };
+}
+
+function resetSimulation() {
+  const p = parameters();
+
+  running = false;
+  settled = false;
+  time = 0;
+  height = p.initialHeight;
+  velocity = 0;
+  collisionCount = 0;
+  lastBeforeSpeed = null;
+  lastAfterSpeed = null;
+  lastFrame = null;
+
+  history = [{ time: 0, height: height }];
+
+  startButton.disabled = false;
+  startButton.textContent = "スタート";
+
+  render();
+}
+
+// 高さの記録。衝突の瞬間も記録してグラフに反映する。
+function recordPoint(t, h) {
+  history.push({ time: t, height: h });
+}
+
+function trimHistory() {
+  // 15秒より少し前の点を一つ残し、左端まで線をつなぐ。
+  while (history.length > 2 && history[1].time < time - 15) {
+    history.shift();
+  }
+}
+
+function updatePhysics(dt) {
+  const p = parameters();
+  let remaining = dt;
+
+  while (remaining > 0 && !settled) {
+    // 現在位置・速度から床に達するまでの時間。
+    // 上向きを正とし、h + v*t - g*t^2/2 = 0 を解く。
+    const impactTime =
+      (velocity + Math.sqrt(velocity * velocity + 2 * p.g * height))
+      / p.g;
+
+    if (impactTime > remaining) {
+      // この時間内には床に着かない。
+      height += velocity * remaining -
+                0.5 * p.g * remaining * remaining;
+      velocity -= p.g * remaining;
+      time += remaining;
+      remaining = 0;
+    } else {
+      // 床に到達する瞬間まで進める。
+      velocity -= p.g * impactTime;
+      time += impactTime;
+      remaining -= impactTime;
+      height = 0;
+
+      const before = Math.abs(velocity);
+      const after = p.e * before;
+
+      collisionCount++;
+      lastBeforeSpeed = before;
+      lastAfterSpeed = after;
+
+      recordPoint(time, 0);
+
+      if (after < stopSpeed) {
+        // 極めて小さな跳ね返りを静止として扱う。
+        velocity = 0;
+        settled = true;
+        running = false;
+        startButton.disabled = true;
+        startButton.textContent = "終了";
+      } else {
+        velocity = after;
+      }
+    }
+  }
+
+  recordPoint(time, height);
+  trimHistory();
+}
+
+function formatVelocity(v) {
+  if (Math.abs(v) < 0.005) return "0.00";
+  return v.toFixed(2);
+}
+
+function updateLabels() {
+  const p = parameters();
+
+  document.getElementById("restitutionValue").textContent =
+    p.e.toFixed(2);
+
+  document.getElementById("heightValue").textContent =
+    p.initialHeight.toFixed(1) + " m";
+
+  document.getElementById("gravityValue").textContent =
+    p.g.toFixed(1) + " m/s²";
+
+  document.getElementById("timeReadout").textContent =
+    time.toFixed(2) + " s";
+
+  document.getElementById("positionReadout").textContent =
+    height.toFixed(2) + " m";
+
+  document.getElementById("velocityReadout").textContent =
+    formatVelocity(velocity) + " m/s";
+
+  document.getElementById("countReadout").textContent =
+    collisionCount + " 回";
+
+  document.getElementById("beforeReadout").textContent =
+    lastBeforeSpeed === null
+      ? "まだ衝突していません"
+      : lastBeforeSpeed.toFixed(2) + " m/s";
+
+  document.getElementById("afterReadout").textContent =
+    lastAfterSpeed === null
+      ? "まだ衝突していません"
+      : lastAfterSpeed.toFixed(2) + " m/s";
+
+  const status = document.getElementById("status");
+
+  if (settled) {
+    status.textContent =
+      "小さな跳ね返りを静止として扱い、計算を終了しました。" +
+      "リセットするともう一度観察できます。";
+  } else if (!running && time === 0) {
+    status.textContent =
+      "スタートすると、球を初速度ゼロで落とします。";
+  } else if (!running) {
+    status.textContent = "一時停止中です。";
+  } else if (velocity > 0) {
+    status.textContent = "球は上向きに動いています。";
+  } else {
+    status.textContent = "球は下向きに動いています。";
+  }
+}
+
+function setupCanvas(canvas) {
+  const rect = canvas.getBoundingClientRect();
+  const ratio = window.devicePixelRatio || 1;
+  const width = rect.width;
+  const canvasHeight = rect.height;
+
+  const pixelWidth = Math.round(width * ratio);
+  const pixelHeight = Math.round(canvasHeight * ratio);
+
+  if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+  }
+
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, width, canvasHeight);
+
+  return { ctx, width, canvasHeight };
+}
+
+function drawScene() {
+  const { ctx, width, canvasHeight } = setupCanvas(scene);
+  const p = parameters();
+
+  const floorY = canvasHeight - 48;
+  const topY = 48;
+  const radius = 16;
+  const ballX = width * 0.6;
+
+  // 球の下端が、表示上の高さに対応する。
+  const pixelsPerMeter =
+    (floorY - topY - 2 * radius) / p.initialHeight;
+
+  const ballBottom = floorY - height * pixelsPerMeter;
+  const ballCenterY = ballBottom - radius;
+
+  // 床
+  ctx.fillStyle = "#e9eff4";
+  ctx.fillRect(0, floorY, width, canvasHeight - floorY);
+
+  ctx.strokeStyle = "#70889d";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, floorY);
+  ctx.lineTo(width, floorY);
+  ctx.stroke();
+
+  // 高さの目盛り
+  const axisX = Math.max(45, width * 0.18);
+
+  ctx.strokeStyle = "#a5b5c3";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(axisX, floorY);
+  ctx.lineTo(axisX, topY);
+  ctx.stroke();
+
+  ctx.fillStyle = "#526579";
+  ctx.font = "12px sans-serif";
+  ctx.textAlign = "right";
+
+  // 0 m、初期高さの半分、初期高さを表示。
+  [0, p.initialHeight / 2, p.initialHeight].forEach(h => {
+    const y = floorY - h * pixelsPerMeter;
+
+    ctx.beginPath();
+    ctx.moveTo(axisX - 5, y);
+    ctx.lineTo(axisX + 5, y);
+    ctx.stroke();
+
+    ctx.fillText(h.toFixed(2) + " m", axisX - 10, y + 4);
+  });
+
+  // 現在の高さを示す補助線
+  ctx.setLineDash([5, 5]);
+  ctx.strokeStyle = "#b5c4d0";
+  ctx.beginPath();
+  ctx.moveTo(axisX, ballBottom);
+  ctx.lineTo(ballX, ballBottom);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 球
+  ctx.fillStyle = "#e56a4f";
+  ctx.strokeStyle = "#a63f2d";
+  ctx.lineWidth = 2;
+
+  ctx.beginPath();
+  ctx.arc(ballX, ballCenterY, radius, 0, 2 * Math.PI);
+  ctx.fill();
+  ctx.stroke();
+
+  // 球のハイライト
+  ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+  ctx.beginPath();
+  ctx.arc(ballX - 5, ballCenterY - 5, 4, 0, 2 * Math.PI);
+  ctx.fill();
+
+  ctx.fillStyle = "#526579";
+  ctx.textAlign = "left";
+  ctx.font = "14px sans-serif";
+  ctx.fillText("床", 15, floorY + 27);
+}
+
+function drawGraph() {
+  const { ctx, width, canvasHeight } = setupCanvas(graph);
+  const p = parameters();
+
+  const left = 55;
+  const right = width - 20;
+  const top = 25;
+  const bottom = canvasHeight - 40;
+
+  const minTime = Math.max(0, time - 15);
+  const maxTime = Math.max(15, time);
+  const maxHeight = p.initialHeight * 1.1;
+
+  function toX(t) {
+    return left +
+      (t - minTime) / (maxTime - minTime) * (right - left);
+  }
+
+  function toY(h) {
+    return bottom - h / maxHeight * (bottom - top);
+  }
+
+  // 横線と高さの目盛り
+  ctx.font = "12px sans-serif";
+  ctx.fillStyle = "#526579";
+  ctx.strokeStyle = "#dce5ed";
+  ctx.lineWidth = 1;
+  ctx.textAlign = "right";
+
+  for (let i = 0; i <= 4; i++) {
+    const h = p.initialHeight * i / 4;
+    const y = toY(h);
+
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(right, y);
+    ctx.stroke();
+
+    ctx.fillText(h.toFixed(1), left - 8, y + 4);
+  }
+
+  // 時間の目盛り
+  ctx.textAlign = "center";
+
+  for (let i = 0; i <= 3; i++) {
+    const t = minTime + (maxTime - minTime) * i / 3;
+    const x = toX(t);
+
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.lineTo(x, bottom);
+    ctx.stroke();
+
+    ctx.fillText(t.toFixed(1), x, bottom + 18);
+  }
+
+  ctx.fillStyle = "#526579";
+  ctx.textAlign = "left";
+  ctx.fillText("高さ [m]", left, 15);
+  ctx.textAlign = "right";
+  ctx.fillText("時間 [s]", right, canvasHeight - 6);
+
+  // グラフ部分からはみ出さないようにする。
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left, top, right - left, bottom - top);
+  ctx.clip();
+
+  ctx.strokeStyle = "#7c3faf";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+
+  history.forEach((point, index) => {
+    const x = toX(point.time);
+    const y = toY(point.height);
+
+    if (index === 0) {
+      ctx.moveTo(x, y);
+    } else {
+      ctx.lineTo(x, y);
+    }
+  });
+
+  ctx.stroke();
+  ctx.restore();
+}
+
+function render() {
+  updateLabels();
+  drawScene();
+  drawGraph();
+}
+
+function frame(timestamp) {
+  if (lastFrame === null) {
+    lastFrame = timestamp;
+  }
+
+  // タブ切り替えなどによる大きな時間飛びを防ぐ。
+  const dt = Math.min((timestamp - lastFrame) / 1000, 0.05);
+  lastFrame = timestamp;
+
+  if (running) {
+    updatePhysics(dt);
+  }
+
+  render();
+  requestAnimationFrame(frame);
+}
+
+startButton.addEventListener("click", () => {
+  if (settled) return;
+
+  running = !running;
+  startButton.textContent = running ? "一時停止" : "スタート";
+  lastFrame = null;
+});
+
+resetButton.addEventListener("click", resetSimulation);
+
+// 設定を変えると、物理条件を揃えるため最初からやり直す。
+[restitutionInput, heightInput, gravityInput].forEach(input => {
+  input.addEventListener("input", resetSimulation);
+});
+
+resetSimulation();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
